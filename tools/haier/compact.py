@@ -1,6 +1,7 @@
 """Build a standalone SQLite catalog for the Haier TV from an authorized local Muse DB."""
 import argparse
 import contextlib
+from itertools import zip_longest
 import os
 from pathlib import Path
 import sqlite3
@@ -18,11 +19,24 @@ FIELDS = {
     'global_confs': 'cdn_path',
 }
 INDEXES = {
-    'songs': ['id', 'filename', 'name_cap', 'name_full', 'rec_score,local_hot_score,hot_score'],
+    'songs': ['id', 'filename', 'name_cap', 'name_full', 'rec_score,local_hot_score,hot_score', 'name COLLATE NOCASE'],
     'singers': ['id', 'name_cap', 'name_full', 'local_hot_score,hot_score'],
     'song_singer_relations': ['song_id,singer_id', 'singer_id,song_id'],
     'playlist_songs': ['playlist_id,sort_no'],
 }
+
+def verify_rows(db, table, fields):
+    # Compare both full scans in the same snapshot, before adding any indexes.
+    # Preserve duplicate versions and check the actual values, not just counts.
+    columns = ','.join(fields.split())
+    active = ' WHERE deleted_at IS NULL' if 'deleted_at' in fields.split() else ''
+    expected = db.execute(f'SELECT {columns} FROM src.{table} NOT INDEXED{active}')
+    actual = db.execute(f'SELECT {columns} FROM main.{table} ORDER BY rowid')
+    count = 0
+    for count, (old, new) in enumerate(zip_longest(expected, actual), 1):
+        if old != new:
+            raise ValueError(f'Catalog mismatch in {table} at row {count}')
+    return count
 
 def convert(source, output, budget_mib):
     source = source.resolve(strict=True)
@@ -34,6 +48,7 @@ def convert(source, output, budget_mib):
             db.execute('PRAGMA trusted_schema=OFF')
             db.execute('PRAGMA page_size=4096')
             db.execute('ATTACH DATABASE ? AS src', (source.as_uri() + '?mode=ro',))
+            db.execute('BEGIN')
             for table, fields in FIELDS.items():
                 names = {r[1] for r in db.execute(f'PRAGMA src.table_info({table})')}
                 missing = set(fields.split()) - names
@@ -41,8 +56,8 @@ def convert(source, output, budget_mib):
                     raise ValueError(f'Incompatible source table {table}, missing {sorted(missing)}')
                 live = ' WHERE deleted_at IS NULL' if 'deleted_at' in fields else ''
                 columns = ','.join(fields.split())
-                db.execute(f'CREATE TABLE main.{table} AS SELECT {columns} FROM src.{table}{live}')
-                print(table, db.execute(f'SELECT count(*) FROM main.{table}').fetchone()[0])
+                db.execute(f'CREATE TABLE main.{table} AS SELECT {columns} FROM src.{table} NOT INDEXED{live}')
+                print(table, verify_rows(db, table, fields), 'verified')
             for table, indexes in INDEXES.items():
                 for i, columns in enumerate(indexes):
                     db.execute(f'CREATE INDEX main.idx_{table}_{i} ON {table}({columns})')

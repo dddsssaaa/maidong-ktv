@@ -38,6 +38,15 @@ public final class Compat {
     public static String toString(Object a) { return String.valueOf(a); }
     public static int compare(int a, int b) { return a < b ? -1 : a == b ? 0 : 1; }
     public static boolean isSurrogate(char c) { return c >= 0xd800 && c <= 0xdfff; }
+    /** The stock ASCII query only searches the two pinyin fields. */
+    public static String includeTitle(String condition, String query, String alias,
+                                      java.util.ArrayList<String> args) {
+        for (int i = 0; i < query.length(); i++) {
+            if (query.charAt(i) >= 128) return condition;
+        }
+        args.add(query);
+        return "(" + condition + " OR " + alias + "name = ? COLLATE NOCASE)";
+    }
     public static void closeSocket(java.net.Socket socket, Throwable previous) throws IOException {
         if (socket == null) return;
         try { socket.close(); }

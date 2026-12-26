@@ -190,6 +190,23 @@ before='Lm0/a;->d(Ljava/io/Closeable;Ljava/lang/Throwable;)V'
 assert s[a:b].count(before)==3
 remote.write_text(s[:a]+s[a:b].replace(before,helper+'->closeSocket(Ljava/net/Socket;Ljava/lang/Throwable;)V')+s[b:])
 edit('smali/e1/i5.smali','Landroid/database/sqlite/SQLiteClosable;->close()V','Landroid/database/sqlite/SQLiteDatabase;->close()V')
+# Expand the song predicate and its count together. The original matcher
+# continues to populate pinyin / Chinese search arguments before the title.
+matcher = '(Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/util/ArrayList;)Ljava/lang/String;'
+for registers in ('p1, v0, p0, p2', 'p1, v0, v3, v1'):
+    call = 'invoke-static {' + registers + '}, Le1/i5;->v' + matcher
+    edit('smali/e1/i5.smali', call, call.replace('->v(', '->haierTitle('))
+with (smali/'e1/i5.smali').open('a') as db:
+    db.write(f"""
+.method private static haierTitle{matcher}
+    .locals 1
+    invoke-static {{p0, p1, p2, p3}}, Le1/i5;->v{matcher}
+    move-result-object v0
+    invoke-static {{v0, p0, p1, p3}}, {helper}->includeTitle(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/ArrayList;)Ljava/lang/String;
+    move-result-object v0
+    return-object v0
+.end method
+""")
 edit('smali/androidx/activity/b.smali','const-wide/16 v10, 0x1388','const-wide/16 v10, 0x7530')
 # Both song-search entry points can use the built-in local page offline.
 for name in ['showSearchPage','showQuickSearchPage']:
