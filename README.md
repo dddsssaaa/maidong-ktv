@@ -1,3 +1,5 @@
+> **海尔 LH55U3200 兼容测试分支**　基于杨家三郎的[麦动 KTV](https://github.com/ktv668899/maidong-ktv)，遵守[非商用协议](LICENSE)。Android 4.0.4 测试说明见[本地适配目录](tools/haier/README.md)。下文为原项目说明。
+
 <p align="center">
   <img src="app/src/main/res/drawable-nodpi/ktv_logo.png" width="132" alt="麦动 KTV Logo">
 </p>
